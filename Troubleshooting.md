@@ -2,13 +2,72 @@
 
 Common issues and solutions for wspr-ha-bridge.
 
+## HACS Integration Issues
+
+### Sensors Not Appearing
+
+**Symptoms:**
+- Integration added successfully but no sensors visible
+- Devices page shows entity count but Developer Tools shows nothing
+
+**Solutions:**
+
+1. **Restart Home Assistant:**
+   After adding the integration, a full restart (not just reload) may be needed.
+
+2. **Check for errors:**
+   Settings > System > Logs, filter by "wspr"
+
+3. **Verify WSPR.live connectivity:**
+   ```bash
+   curl "http://db1.wspr.live/?query=SELECT%20count()%20FROM%20rx%20LIMIT%201%20FORMAT%20JSON"
+   ```
+
+4. **Check callsign activity:**
+   Your callsign may not have recent WSPR activity. Check [WSPR.live](https://wspr.live) directly.
+
+### Options Flow Error (500)
+
+**Symptoms:**
+- Clicking "Configure" on integration shows error
+- Log shows "NameError" or import issues
+
+**Solutions:**
+
+1. **Update to latest version:**
+   HACS > Updates > wspr-ha-bridge
+
+2. **Clear browser cache:**
+   Hard refresh (Ctrl+Shift+R) on the integrations page
+
+3. **Check logs:**
+   ```
+   Settings > System > Logs
+   Filter: wspr
+   ```
+
+### Configuration Not Saving
+
+**Symptoms:**
+- Options appear to save but revert
+
+**Solutions:**
+
+1. **Reload the integration:**
+   Settings > Devices & Services > WSPR > Reload
+
+2. **Remove and re-add:**
+   Delete the integration and add again with correct settings
+
+---
+
 ## Connection Issues
 
 ### No Data from WSPR.live
 
 **Symptoms:**
 - Log shows "Failed to fetch from WSPR.live"
-- No spots appearing in Home Assistant
+- No spots appearing
 - Timeout errors
 
 **Solutions:**
@@ -21,20 +80,17 @@ Common issues and solutions for wspr-ha-bridge.
 
 2. **Check your callsign has activity:**
    ```bash
-   curl "http://db1.wspr.live/?query=SELECT%20count()%20FROM%20rx%20WHERE%20tx_sign='YOUR_CALL'%20AND%20time%20%3E%20now()%20-%20INTERVAL%2024%20HOUR%20FORMAT%20JSON"
+   curl "http://db1.wspr.live/?query=SELECT%20count()%20FROM%20rx%20WHERE%20tx_sign='W1ABC'%20AND%20time%20%3E%20now()%20-%20INTERVAL%2024%20HOUR%20FORMAT%20JSON"
    ```
    If count is 0, your station hasn't been heard recently.
 
 3. **Verify network connectivity:**
-   ```bash
-   # From inside container
-   docker exec wspr-ha-bridge ping db1.wspr.live
-   ```
+   Home Assistant must be able to reach `db1.wspr.live` on port 80.
 
 4. **Check for rate limiting:**
-   WSPR.live allows 20 requests/minute. The bridge uses ~0.4/min, so this shouldn't trigger. If it does, increase `POLL_INTERVAL_SECONDS`.
+   WSPR.live allows 20 requests/minute. The bridge uses ~0.4/min, so this shouldn't trigger.
 
-### MQTT Connection Failed
+### MQTT Connection Failed (Docker Mode)
 
 **Symptoms:**
 - "Connection refused" errors
@@ -64,13 +120,15 @@ Common issues and solutions for wspr-ha-bridge.
    HA_MQTT_BROKER=host.docker.internal
    ```
 
+---
+
 ## No Spots Appearing
 
 ### Check Your Activity
 
 WSPR spots only appear if your station is actively transmitting or receiving.
 
-**RX mode (default):** You must be transmitting WSPR for others to hear you.
+**RX mode:** You must be transmitting WSPR for others to hear you.
 - Verify WSJT-X is in WSPR mode and transmitting
 - Check your power output
 - Confirm antenna is connected
@@ -82,8 +140,8 @@ WSPR spots only appear if your station is actively transmitting or receiving.
 
 ### Callsign Format
 
-Ensure `MY_CALLSIGN` matches exactly what you use on air:
-- Case insensitive (N6IMY = n6imy)
+Ensure your callsign matches exactly what you use on air:
+- Case insensitive (W1ABC = w1abc)
 - Include portable indicators if used (/P, /M)
 - Check for typos
 
@@ -91,79 +149,98 @@ Ensure `MY_CALLSIGN` matches exactly what you use on air:
 
 The bridge queries the last 5 minutes by default. New spots take 2-3 minutes to appear in WSPR.live after transmission.
 
-## Sensors Not Appearing in Home Assistant
+### Filtering Too Strict
 
-### MQTT Discovery
+Check your options:
+- Distance filters may exclude close stations
+- Band filter may be limiting results
+- Callsign allow/block lists may be misconfigured
 
-1. **Check discovery prefix:**
-   ```bash
-   mosquitto_sub -h BROKER -u USER -P PASS -t "homeassistant/sensor/#" -v
-   ```
-   You should see config messages for wspr sensors.
+---
 
-2. **Verify Home Assistant MQTT integration:**
-   - Settings > Devices & Services > MQTT
-   - Check "Enable discovery" is on
-   - Discovery prefix matches `HA_DISCOVERY_PREFIX` (default: "homeassistant")
+## Sensor Issues
 
-3. **Restart discovery:**
-   ```bash
-   # Restart the bridge to republish discovery
-   docker compose restart wspr-ha-bridge
-   ```
+### Sensors Show "Unknown" or "Unavailable"
 
-### Entity Naming
+**Causes:**
+- No data received yet (normal on first start)
+- WSPR.live connectivity issue
+- Callsign has no recent activity
 
-Default sensor pattern: `sensor.wspr_stats_rx_[metric]_[callsign]`
+**Solutions:**
 
-Check Developer Tools > States and search for "wspr" to find actual entity IDs.
+1. **Wait for data:**
+   First fetch takes up to 150 seconds (poll interval)
 
-## Duplicate Spots
+2. **Check feed status:**
+   Look at `sensor.wspr_{callsign}_feed_status` for details
 
-### Expected Behavior
+3. **Verify callsign activity:**
+   Check WSPR.live directly for your callsign
 
-HTTP polling may return the same spots multiple times. The bridge deduplicates based on:
-- Timestamp
-- TX callsign
-- RX callsign
+### Global Stats or Weather Sensors Missing
 
-Default dedup window: 10 minutes (`DEDUP_WINDOW_SECONDS`)
+**Causes:**
+- Feature disabled in options
+- WSPR.live weather tables unavailable
 
-### If Duplicates Persist
+**Solutions:**
 
-1. Check for clock skew between container and host
-2. Increase `DEDUP_WINDOW_SECONDS` to 900 (15 min)
-3. Enable `DEBUG_MODE` to see dedup decisions
+1. **Check options:**
+   Settings > Devices & Services > WSPR > Configure
+   - Enable Global Network Statistics: On
+   - Enable Space Weather Data: On
+
+2. **Check logs:**
+   Weather data queries may fail silently - check logs for warnings
+
+### Per-Band Sensors Show Zero
+
+**Normal behavior:** Bands with no activity show 0 spots.
+
+**If unexpected:**
+- Check that spots exist on that band for your callsign
+- Verify band isn't filtered in options
+
+---
 
 ## Performance Issues
 
 ### High CPU Usage
 
-1. **Reduce poll frequency:**
-   ```yaml
-   POLL_INTERVAL_SECONDS: 300  # 5 minutes instead of 2.5
-   ```
+1. **Increase poll interval:**
+   Options > Poll Interval: 300 (5 minutes instead of 2.5)
 
-2. **Limit spot history:**
-   ```yaml
-   MAX_SPOT_HISTORY: 1000  # Reduce from 5000
-   ```
+2. **Disable unused features:**
+   - Turn off global stats if not needed
+   - Turn off weather if not needed
 
-### High Memory Usage
+### Slow Dashboard
 
-The bridge maintains:
-- Spot history (configurable, default 5000)
-- Deduplication cache (auto-expires)
-- Statistics accumulators
+1. **Reduce history graphs:**
+   Use 12h instead of 24h for graphs
 
-To reduce memory:
-1. Lower `MAX_SPOT_HISTORY`
-2. Reduce `DEDUP_WINDOW_SECONDS`
-3. Reduce `STATS_INTERVAL_WINDOW_SECONDS`
+2. **Limit sensors displayed:**
+   Don't show all 95+ sensors on one view
+
+---
 
 ## Debug Mode
 
-Enable detailed logging:
+### Enabling Debug Logging
+
+Add to `configuration.yaml`:
+
+```yaml
+logger:
+  default: warning
+  logs:
+    custom_components.wspr: debug
+```
+
+Restart Home Assistant and check logs.
+
+### Docker Debug Mode
 
 ```yaml
 # docker-compose.yaml or .env
@@ -176,42 +253,34 @@ Debug output includes:
 - MQTT publish confirmations
 - Deduplication decisions
 
-## Log Analysis
+---
 
-### Docker Logs
-
-```bash
-# Follow live logs
-docker compose logs -f wspr-ha-bridge
-
-# Last 100 lines
-docker compose logs --tail 100 wspr-ha-bridge
-
-# Since timestamp
-docker compose logs --since "2024-01-01T12:00:00" wspr-ha-bridge
-```
-
-### Common Log Messages
+## Common Log Messages
 
 | Message | Meaning | Action |
 |---------|---------|--------|
-| `INFO: Fetched X spots` | Normal operation | None |
-| `WARNING: WSPR.live timeout` | Network issue | Check connectivity |
-| `WARNING: Duplicate spot` | Dedup working | None, expected |
-| `ERROR: Failed to fetch` | Query failed | Check WSPR.live status |
-| `ERROR: MQTT publish failed` | Broker issue | Check MQTT config |
+| `Fetched X spots` | Normal operation | None |
+| `WSPR.live timeout` | Network issue | Check connectivity |
+| `Duplicate spot` | Dedup working | None, expected |
+| `Failed to fetch` | Query failed | Check WSPR.live status |
+| `Failed to fetch global stats` | Weather query failed | Check WSPR.live |
+
+---
 
 ## Getting Help
 
-1. **Check existing issues:** [GitHub Issues](https://github.com/pentafive/wspr-ha-bridge/issues)
+1. **Check existing issues:**
+   [GitHub Issues](https://github.com/pentafive/wspr-ha-bridge/issues)
 
-2. **Provide details:**
-   - Bridge version (`SCRIPT_VERSION` in logs)
-   - Docker/Python environment
+2. **Provide details when reporting:**
+   - Bridge version (from manifest.json)
+   - Home Assistant version
    - Relevant log excerpts
    - Configuration (redact credentials)
+   - Steps to reproduce
 
-3. **WSPR.live status:** Check [wspr.rocks](https://wkr2.wspr.rocks) for server monitoring
+3. **WSPR.live status:**
+   Check [wspr.live](https://wspr.live) for server status
 
 4. **Community:**
    - WSPR groups on groups.io

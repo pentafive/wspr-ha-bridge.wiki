@@ -2,6 +2,18 @@
 
 This guide explains the data fields available from WSPR spots and how to interpret them for propagation analysis.
 
+## What is WSPR?
+
+**WSPR** (Weak Signal Propagation Reporter, pronounced "whisper") is a digital radio protocol designed to probe radio propagation paths using low-power transmissions.
+
+### Key Characteristics
+
+- Uses extremely low power (typically 0.5W to 5W)
+- Transmits for exactly 110.6 seconds every 2 minutes
+- Can be decoded at signal-to-noise ratios as low as -28 dB
+- Uses 4-FSK modulation within a ~6 Hz bandwidth
+- Ideal for antenna testing and propagation research
+
 ## Spot Data Fields
 
 ### Core Fields
@@ -29,10 +41,11 @@ This guide explains the data fields available from WSPR spots and how to interpr
 | `power` | integer | TX power in dBm |
 | `distance` | integer | Path distance in kilometers |
 | `band` | integer | Band in MHz (7, 14, 21, etc.) |
+| `code` | integer | Mode code (1=WSPR-2, 3=FST4W, etc.) |
 
 ## Signal-to-Noise Ratio (SNR)
 
-WSPR's SNR is measured in a 2500 Hz reference bandwidth. This allows comparison across different receiver bandwidths.
+WSPR's SNR is measured in a 2500 Hz reference bandwidth.
 
 ### SNR Interpretation
 
@@ -63,7 +76,29 @@ WSPR power is reported in dBm (decibels relative to 1 milliwatt).
 | 33 | 2 W | Moderate power |
 | 37 | 5 W | Maximum recommended |
 
+### Conversion Formula
+
+The bridge converts dBm to Watts using:
+```
+Watts = 10^(dBm/10) / 1000
+```
+
 **Best practice:** Lower power provides more interesting propagation data. A -24 dB spot at 200 mW tells you more than +10 dB at 5W.
+
+## WSPR Modes
+
+WSPR.live tracks multiple WSPR variants via the `code` field:
+
+| Code | Mode | Duration | Use Case |
+|------|------|----------|----------|
+| 1 | WSPR-2 | 110.6s | Standard WSPR (most common) |
+| 2 | WSPR-15 | 15 min | Legacy long-duration mode |
+| 3 | FST4W-120 | 120s | New mode, better weak signal |
+| 4 | FST4W-300 | 300s | Very weak signal testing |
+| 6 | FST4W-900 | 900s | Extreme weak signal |
+| 8 | FST4W-1800 | 1800s | LF/MF propagation studies |
+
+**Note:** FST4W modes are part of WSJT-X and offer improved performance on LF/MF bands.
 
 ## Frequency Drift
 
@@ -102,22 +137,38 @@ WSPR operates in specific frequency windows within amateur bands:
 | 6m | 50.293.0 MHz | 50.293.000 - 50.293.206 |
 | 2m | 144.489.0 MHz | 144.489.000 - 144.489.206 |
 
-## Enriched Fields
+## Space Weather Data
 
-wspr-ha-bridge enriches raw WSPR data with:
+WSPR.live also provides space weather data that affects HF propagation.
 
-| Field | Source | Description |
-|-------|--------|-------------|
-| `country` | pyhamtools | DXCC entity name |
-| `cq_zone` | pyhamtools | CQ zone number |
-| `itu_zone` | pyhamtools | ITU zone number |
-| `continent` | pyhamtools | Continent code |
-| `azimuth` | calculated | Bearing from your station |
-| `band_name` | mapped | Human-readable band (40m, 20m, etc.) |
+### Kp Index
+
+The Kp index measures geomagnetic activity on a 0-9 scale:
+
+| Kp | Condition | HF Effect |
+|----|-----------|-----------|
+| 0-2 | Quiet | Normal propagation |
+| 3-4 | Unsettled | Slightly degraded |
+| 5 | Minor storm | Polar path absorption |
+| 6-7 | Moderate storm | Significant degradation |
+| 8-9 | Severe storm | HF blackouts possible |
+
+### Ap Index
+
+The Ap index is a daily average of geomagnetic activity:
+- **< 10:** Quiet
+- **10-20:** Unsettled
+- **> 30:** Active/Disturbed
+
+### Sunspot Count
+
+The International Sunspot Number (ISN) correlates with solar activity:
+- **Higher sunspots:** Better high-band propagation (10m, 12m, 15m)
+- **Lower sunspots:** Better low-band propagation (40m, 80m, 160m)
 
 ## Direction Modes
 
-### RX Mode (Default)
+### RX Mode
 - **Question:** "Who heard my signal?"
 - **Use case:** Evaluate your transmitter and antenna
 - **Query:** `WHERE tx_sign = 'YOUR_CALL'`
@@ -129,16 +180,17 @@ wspr-ha-bridge enriches raw WSPR data with:
 
 ### Dual Mode
 - Monitors both directions
-- Creates separate sensor devices for RX and TX statistics
+- Creates statistics for each direction separately
 
 ## WSPR.live Database
 
-wspr-ha-bridge queries the WSPR.live ClickHouse database, which contains:
+wspr-ha-bridge queries the WSPR.live ClickHouse database:
 
 - **2.7+ billion spots** from wsprnet.org history
 - **Real-time updates** (2-3 minute delay)
 - **SQL query interface** via HTTP
 - **Rate limit:** 20 queries/minute (bridge uses ~0.4/min)
+- **Tables:** `rx` (spots), `weather_kp_ap`, `weather_eisn`
 
 ### Query Optimization
 
@@ -156,7 +208,29 @@ Compare your spots against a reference station at similar distance. Differences 
 Track spot counts per band over time. Low spot counts on typically-active bands indicate poor propagation.
 
 ### Path Analysis
-Group spots by azimuth to understand directional propagation patterns. Use with greyline timing for DX prediction.
+Group spots by distance to understand ionospheric skip zones. WSPR is excellent for gray-line propagation research.
 
 ### Seasonal Trends
-WSPR data over weeks/months reveals seasonal propagation patterns, solar cycle effects, and antenna degradation.
+WSPR data over weeks/months reveals:
+- Seasonal propagation patterns
+- Solar cycle effects
+- Antenna degradation over time
+
+### Power Efficiency
+Compare SNR at different power levels. A 3 dB improvement in antenna gain equals doubling your power.
+
+## External Resources
+
+### Data Sources
+- [WSPR.live](https://wspr.live) - Primary database, Grafana visualizations
+- [WSPRnet.org](https://wsprnet.org) - Official WSPR network
+- [wspr.rocks](https://wspr.rocks) - Enhanced visualization
+
+### Software
+- [WSJT-X](https://wsjt.sourceforge.io/) - Original WSPR software by K1JT
+- [WSPRdaemon](https://www.wsprdaemon.org) - Multi-channel decoder
+- [WSPR Watch](https://apps.apple.com/us/app/wspr-watch/id532487317) - iOS app
+
+### Documentation
+- [WSPR Protocol](https://wsjt.sourceforge.io/wspr/wspr-main.html) - Technical specification
+- [Maidenhead Locator](https://en.wikipedia.org/wiki/Maidenhead_Locator_System) - Grid square system

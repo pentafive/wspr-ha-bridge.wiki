@@ -1,258 +1,555 @@
-# Home Assistant Dashboard Examples
+# Dashboard Examples
 
-This guide provides YAML examples for creating WSPR monitoring dashboards in Home Assistant.
+This page provides Home Assistant dashboard examples for the WSPR integration.
 
-## Prerequisites
+## Dashboard Generator (Recommended)
 
-- wspr-ha-bridge running and connected to your MQTT broker
-- Home Assistant with MQTT integration configured
-- Sensors auto-discovered (check Developer Tools > States for `sensor.wspr_*`)
+The easiest way to create a dashboard is with the generator:
 
-## Basic Statistics Card
+```bash
+cd examples/dashboards
+python3 generate_dashboard.py W1ABC -o my-dashboard.yaml
+```
 
-Display key propagation metrics:
+Options:
+- `--no-global` - Exclude global network statistics
+- `--no-weather` - Exclude space weather section
+- `--no-bands` - Exclude per-band breakdown
+
+See [`examples/dashboards/README.md`](../../examples/dashboards/README.md) for full documentation.
+
+---
+
+**Quick Links:**
+- [Basic Cards](#basic-cards)
+- [Activity & Propagation](#activity--propagation)
+- [Space Weather Cards](#space-weather-cards)
+- [Global Network Cards](#global-network-cards)
+- [Per-Band Statistics](#per-band-statistics)
+- [Health Monitoring](#health-monitoring)
+- [Automations](#automations)
+- [Entity Naming](#entity-naming)
+
+## Required HACS Frontend Cards
+
+For the full dashboard experience, install these cards from HACS:
+
+| Card | Purpose | Install |
+|------|---------|---------|
+| [mushroom](https://github.com/piitaya/lovelace-mushroom) | Modern entity cards, chips, titles | HACS → Frontend |
+| [mini-graph-card](https://github.com/kalkih/mini-graph-card) | Simple trend charts with thresholds | HACS → Frontend |
+| [apexcharts-card](https://github.com/RomRider/apexcharts-card) | Advanced charts, comparisons | HACS → Frontend |
+
+**Minimum requirement:** Basic entities card works without custom cards.
+
+---
+
+## Basic Cards
+
+### Entities Card
 
 ```yaml
 type: entities
-title: WSPR Statistics
+title: WSPR Monitor - W1ABC
 entities:
-  - entity: sensor.wspr_stats_rx_total_spots
-    name: Total Spots (RX)
-  - entity: sensor.wspr_stats_rx_unique_stations
-    name: Unique Stations
-  - entity: sensor.wspr_stats_rx_unique_countries
-    name: Countries Heard
-  - entity: sensor.wspr_stats_rx_max_distance_km
-    name: Max Distance
-  - entity: sensor.wspr_stats_rx_avg_snr
-    name: Average SNR
+  - entity: sensor.wspr_w1abc_total_spots
+  - entity: sensor.wspr_w1abc_unique_stations
+  - entity: sensor.wspr_w1abc_most_active_band
+  - entity: sensor.wspr_w1abc_most_active_mode
+  - entity: sensor.wspr_w1abc_max_distance
+  - entity: sensor.wspr_w1abc_average_snr
+  - entity: sensor.wspr_w1abc_spots_per_hour
 ```
 
-## Band Activity Overview
+### Glance Card
 
-Show spots per band using a glance card:
+```yaml
+type: glance
+title: WSPR Activity
+entities:
+  - entity: sensor.wspr_w1abc_total_spots
+    name: Spots
+  - entity: sensor.wspr_w1abc_unique_stations
+    name: Stations
+  - entity: sensor.wspr_w1abc_most_active_band
+    name: Band
+  - entity: sensor.wspr_w1abc_most_active_mode
+    name: Mode
+  - entity: sensor.wspr_w1abc_feed_status
+    name: Feed
+```
+
+### Mushroom Cards
+
+```yaml
+type: vertical-stack
+cards:
+  - type: custom:mushroom-title-card
+    title: WSPR Monitor - W1ABC
+    subtitle: Weak Signal Propagation Reporter
+
+  - type: horizontal-stack
+    cards:
+      - type: custom:mushroom-entity-card
+        entity: sensor.wspr_w1abc_total_spots
+        name: Spots
+        icon_color: blue
+      - type: custom:mushroom-entity-card
+        entity: sensor.wspr_w1abc_unique_stations
+        name: Stations
+        icon_color: green
+
+  - type: horizontal-stack
+    cards:
+      - type: custom:mushroom-entity-card
+        entity: sensor.wspr_w1abc_most_active_band
+        name: Band
+        icon_color: orange
+      - type: custom:mushroom-entity-card
+        entity: sensor.wspr_w1abc_most_active_mode
+        name: Mode
+        icon_color: purple
+```
+
+---
+
+## Activity & Propagation
+
+### Activity Trend with SNR Thresholds
+
+```yaml
+type: vertical-stack
+cards:
+  - type: custom:mini-graph-card
+    name: Spot Activity (24h)
+    entities:
+      - entity: sensor.wspr_w1abc_total_spots
+        name: Spots
+    hours_to_show: 24
+    points_per_hour: 4
+    line_width: 2
+    line_color: "#1E88E5"
+    show:
+      labels: true
+      points: false
+      legend: false
+
+  - type: custom:mini-graph-card
+    name: SNR Quality (24h)
+    entities:
+      - entity: sensor.wspr_w1abc_average_snr
+        name: SNR
+    hours_to_show: 24
+    line_width: 2
+    color_thresholds:
+      - value: -20
+        color: "#F44336"
+      - value: -15
+        color: "#FFC107"
+      - value: -10
+        color: "#4CAF50"
+    show:
+      labels: true
+      points: false
+```
+
+### Extended Propagation Stats
+
+```yaml
+type: entities
+title: Propagation Statistics
+entities:
+  - entity: sensor.wspr_w1abc_farthest_station
+    name: Farthest Station
+  - entity: sensor.wspr_w1abc_dx_ratio
+    name: DX Ratio (>5000km)
+  - entity: sensor.wspr_w1abc_propagation_score
+    name: Propagation Score
+  - entity: sensor.wspr_w1abc_spots_last_hour
+    name: Spots (1h)
+  - type: section
+    label: Distance Range
+  - entity: sensor.wspr_w1abc_average_distance
+  - entity: sensor.wspr_w1abc_max_distance
+  - type: section
+    label: SNR Range
+  - entity: sensor.wspr_w1abc_min_snr
+  - entity: sensor.wspr_w1abc_average_snr
+  - entity: sensor.wspr_w1abc_max_snr
+  - type: section
+    label: Power
+  - entity: sensor.wspr_w1abc_average_tx_power
+    name: Avg Power (dBm)
+  - entity: sensor.wspr_w1abc_average_tx_power_watts
+    name: Avg Power (Watts)
+```
+
+### DX Ratio & Propagation Gauges
+
+```yaml
+type: horizontal-stack
+cards:
+  - type: gauge
+    entity: sensor.wspr_w1abc_dx_ratio
+    name: DX Ratio
+    unit: "%"
+    min: 0
+    max: 100
+    severity:
+      green: 50
+      yellow: 25
+      red: 0
+  - type: gauge
+    entity: sensor.wspr_w1abc_propagation_score
+    name: Propagation
+    min: 0
+    max: 1000
+    severity:
+      green: 500
+      yellow: 200
+      red: 0
+```
+
+---
+
+## Space Weather Cards
+
+### Space Weather Overview
+
+```yaml
+type: entities
+title: Space Weather
+entities:
+  - entity: sensor.wspr_w1abc_kp_index
+    name: Kp Index
+  - entity: sensor.wspr_w1abc_ap_index
+    name: Ap Index
+  - entity: sensor.wspr_w1abc_sunspot_count
+    name: Sunspot Count
+```
+
+### Space Weather with Icons
+
+```yaml
+type: horizontal-stack
+cards:
+  - type: custom:mushroom-entity-card
+    entity: sensor.wspr_w1abc_kp_index
+    name: Kp Index
+    icon: mdi:weather-sunny-alert
+    icon_color: >-
+      {{ 'green' if states('sensor.wspr_w1abc_kp_index') | float < 4
+         else 'orange' if states('sensor.wspr_w1abc_kp_index') | float < 6
+         else 'red' }}
+  - type: custom:mushroom-entity-card
+    entity: sensor.wspr_w1abc_sunspot_count
+    name: Sunspots
+    icon: mdi:white-balance-sunny
+    icon_color: orange
+  - type: custom:mushroom-entity-card
+    entity: sensor.wspr_w1abc_ap_index
+    name: Ap Index
+    icon: mdi:magnet
+    icon_color: purple
+```
+
+### Kp Index History
+
+```yaml
+type: custom:mini-graph-card
+name: Kp Index (24h)
+entities:
+  - entity: sensor.wspr_w1abc_kp_index
+    color: "#ff9800"
+hours_to_show: 24
+points_per_hour: 2
+line_width: 2
+color_thresholds:
+  - value: 0
+    color: "#4caf50"
+  - value: 4
+    color: "#ffc107"
+  - value: 6
+    color: "#f44336"
+show:
+  labels: true
+  state: true
+```
+
+### Space Weather Interpretation
+
+| Kp Index | Condition | HF Propagation |
+|----------|-----------|----------------|
+| 0-2 | Quiet | Normal/Good |
+| 3-4 | Unsettled | Slightly degraded |
+| 5-6 | Active/Storm | Degraded, polar absorption |
+| 7-9 | Major Storm | Severely degraded, blackouts |
+
+---
+
+## Global Network Cards
+
+### Global Stats Glance
+
+```yaml
+type: glance
+title: WSPR Global Network
+entities:
+  - entity: sensor.wspr_w1abc_global_spots_15m
+    name: Spots (15m)
+  - entity: sensor.wspr_w1abc_global_max_distance
+    name: Max Distance
+  - entity: sensor.wspr_w1abc_global_average_distance
+    name: Avg Distance
+```
+
+### Global Network Detail
+
+```yaml
+type: entities
+title: Global WSPR Network
+entities:
+  - entity: sensor.wspr_w1abc_global_spots_15m
+    name: Global Spots (15 min)
+  - type: attribute
+    entity: sensor.wspr_w1abc_global_spots_15m
+    attribute: unique_transmitters
+    name: Unique Transmitters
+  - type: attribute
+    entity: sensor.wspr_w1abc_global_spots_15m
+    attribute: unique_receivers
+    name: Unique Receivers
+  - type: attribute
+    entity: sensor.wspr_w1abc_global_spots_15m
+    attribute: most_active_band
+    name: Most Active Band
+  - type: attribute
+    entity: sensor.wspr_w1abc_global_spots_15m
+    attribute: most_active_mode
+    name: Most Active Mode
+  - entity: sensor.wspr_w1abc_global_max_distance
+  - entity: sensor.wspr_w1abc_global_average_distance
+```
+
+---
+
+## Per-Band Statistics
+
+### Band Activity Overview
 
 ```yaml
 type: glance
 title: Band Activity
 show_state: true
-columns: 4
+columns: 5
 entities:
-  - entity: sensor.wspr_stats_rx_band_40m_spots
+  - entity: sensor.wspr_w1abc_160m_spots
+    name: 160m
+  - entity: sensor.wspr_w1abc_80m_spots
+    name: 80m
+  - entity: sensor.wspr_w1abc_60m_spots
+    name: 60m
+  - entity: sensor.wspr_w1abc_40m_spots
     name: 40m
-  - entity: sensor.wspr_stats_rx_band_30m_spots
+  - entity: sensor.wspr_w1abc_30m_spots
     name: 30m
-  - entity: sensor.wspr_stats_rx_band_20m_spots
+  - entity: sensor.wspr_w1abc_20m_spots
     name: 20m
-  - entity: sensor.wspr_stats_rx_band_17m_spots
+  - entity: sensor.wspr_w1abc_17m_spots
     name: 17m
-  - entity: sensor.wspr_stats_rx_band_15m_spots
+  - entity: sensor.wspr_w1abc_15m_spots
     name: 15m
-  - entity: sensor.wspr_stats_rx_band_12m_spots
+  - entity: sensor.wspr_w1abc_12m_spots
     name: 12m
-  - entity: sensor.wspr_stats_rx_band_10m_spots
+  - entity: sensor.wspr_w1abc_10m_spots
     name: 10m
-  - entity: sensor.wspr_stats_rx_band_6m_spots
-    name: 6m
 ```
 
-## Latest Spot Card
-
-Display the most recent spot details:
+### Band Activity Chart
 
 ```yaml
-type: markdown
-title: Latest WSPR Spot
-content: |
-  **Station:** {{ state_attr('sensor.wspr_latest_spot', 'callsign') }}
-  **Country:** {{ state_attr('sensor.wspr_latest_spot', 'country') }}
-  **Band:** {{ state_attr('sensor.wspr_latest_spot', 'band') }}
-  **SNR:** {{ state_attr('sensor.wspr_latest_spot', 'snr') }} dB
-  **Distance:** {{ state_attr('sensor.wspr_latest_spot', 'distance') }} km
-  **Power:** {{ state_attr('sensor.wspr_latest_spot', 'power') }} dBm
-  **Time:** {{ state_attr('sensor.wspr_latest_spot', 'timestamp') }}
-```
-
-## SNR History Graph
-
-Track signal quality over time:
-
-```yaml
-type: history-graph
-title: SNR Trends (24h)
+type: custom:mini-graph-card
+name: HF Band Activity (24h)
+entities:
+  - entity: sensor.wspr_w1abc_20m_spots
+    name: 20m
+    color: "#1E88E5"
+  - entity: sensor.wspr_w1abc_40m_spots
+    name: 40m
+    color: "#43A047"
+  - entity: sensor.wspr_w1abc_30m_spots
+    name: 30m
+    color: "#FFA726"
+  - entity: sensor.wspr_w1abc_15m_spots
+    name: 15m
+    color: "#E53935"
+  - entity: sensor.wspr_w1abc_10m_spots
+    name: 10m
+    color: "#8E24AA"
 hours_to_show: 24
+points_per_hour: 4
+line_width: 2
+show:
+  labels: true
+  legend: true
+  state: true
+```
+
+### Band Activity Bar Chart (ApexCharts)
+
+```yaml
+type: custom:apexcharts-card
+header:
+  title: Band Activity
+  show: true
+chart_type: bar
+series:
+  - entity: sensor.wspr_w1abc_20m_spots
+    name: 20m
+    color: "#1E88E5"
+  - entity: sensor.wspr_w1abc_40m_spots
+    name: 40m
+    color: "#43A047"
+  - entity: sensor.wspr_w1abc_30m_spots
+    name: 30m
+    color: "#FFA726"
+  - entity: sensor.wspr_w1abc_15m_spots
+    name: 15m
+    color: "#E53935"
+  - entity: sensor.wspr_w1abc_10m_spots
+    name: 10m
+    color: "#8E24AA"
+```
+
+---
+
+## Health Monitoring
+
+### Feed Status Panel
+
+```yaml
+type: entities
+title: WSPR Feed Health
+show_header_toggle: false
 entities:
-  - entity: sensor.wspr_stats_rx_avg_snr
-    name: Average SNR
-  - entity: sensor.wspr_stats_rx_max_snr
-    name: Max SNR
-  - entity: sensor.wspr_stats_rx_min_snr
-    name: Min SNR
+  - entity: sensor.wspr_w1abc_feed_status
+  - type: attribute
+    entity: sensor.wspr_w1abc_feed_status
+    attribute: reason
+    name: Status Reason
+  - type: attribute
+    entity: sensor.wspr_w1abc_feed_status
+    attribute: latency
+    name: Latency (seconds)
+  - type: attribute
+    entity: sensor.wspr_w1abc_feed_status
+    attribute: total_fetches
+    name: Total Fetches
+  - type: attribute
+    entity: sensor.wspr_w1abc_feed_status
+    attribute: fetch_errors
+    name: Fetch Errors
 ```
 
-## Distance Statistics
-
-Monitor propagation distance metrics:
+### Conditional Alert Card
 
 ```yaml
-type: statistics-graph
-title: Distance Statistics
-period: day
-entities:
-  - entity: sensor.wspr_stats_rx_max_distance_km
-  - entity: sensor.wspr_stats_rx_avg_distance_km
-stat_types:
-  - max
-  - mean
-  - min
+type: conditional
+conditions:
+  - entity: sensor.wspr_w1abc_feed_status
+    state_not: healthy
+card:
+  type: markdown
+  content: |
+    ## ⚠️ WSPR Feed Status: {{ states('sensor.wspr_w1abc_feed_status') }}
+
+    **Reason:** {{ state_attr('sensor.wspr_w1abc_feed_status', 'reason') }}
+
+    Check network connectivity or WSPR.live status.
 ```
 
-## Spot Rate Gauge
+---
 
-Visual indicator of activity level:
+## Automations
 
-```yaml
-type: gauge
-entity: sensor.wspr_stats_rx_spots_per_hour
-name: Spots per Hour
-min: 0
-max: 60
-severity:
-  green: 20
-  yellow: 10
-  red: 0
-```
-
-## Continental Breakdown
-
-Spots by continent (if tracking globally):
+### Alert on DX Achievement
 
 ```yaml
-type: entity-filter
-entities:
-  - sensor.wspr_stats_rx_continent_eu
-  - sensor.wspr_stats_rx_continent_na
-  - sensor.wspr_stats_rx_continent_sa
-  - sensor.wspr_stats_rx_continent_as
-  - sensor.wspr_stats_rx_continent_oc
-  - sensor.wspr_stats_rx_continent_af
-state_filter:
-  - operator: ">"
-    value: 0
-```
-
-## Complete Dashboard View
-
-Full dashboard combining multiple elements:
-
-```yaml
-title: WSPR Monitor
-views:
-  - title: Overview
-    path: wspr-overview
-    cards:
-      - type: vertical-stack
-        cards:
-          - type: markdown
-            content: |
-              # WSPR Propagation Monitor
-              Monitoring **{{ states('sensor.wspr_stats_rx_total_spots') }}** spots
-              from **{{ states('sensor.wspr_stats_rx_unique_stations') }}** stations
-
-          - type: horizontal-stack
-            cards:
-              - type: gauge
-                entity: sensor.wspr_stats_rx_max_distance_km
-                name: Max Distance
-                min: 0
-                max: 20000
-                unit: km
-              - type: gauge
-                entity: sensor.wspr_stats_rx_avg_snr
-                name: Avg SNR
-                min: -30
-                max: 10
-                unit: dB
-
-          - type: entities
-            title: Latest Activity
-            entities:
-              - entity: sensor.wspr_latest_spot
-                name: Last Spot
-              - entity: sensor.wspr_stats_rx_last_update
-                name: Last Update
-
-      - type: history-graph
-        title: 24-Hour Trends
-        hours_to_show: 24
-        entities:
-          - sensor.wspr_stats_rx_total_spots
-          - sensor.wspr_stats_rx_unique_stations
-
-  - title: Band Analysis
-    path: wspr-bands
-    cards:
-      - type: glance
-        title: Current Band Activity
-        columns: 4
-        entities:
-          - sensor.wspr_stats_rx_band_160m_spots
-          - sensor.wspr_stats_rx_band_80m_spots
-          - sensor.wspr_stats_rx_band_40m_spots
-          - sensor.wspr_stats_rx_band_30m_spots
-          - sensor.wspr_stats_rx_band_20m_spots
-          - sensor.wspr_stats_rx_band_17m_spots
-          - sensor.wspr_stats_rx_band_15m_spots
-          - sensor.wspr_stats_rx_band_10m_spots
-
-      - type: history-graph
-        title: Band Activity Over Time
-        hours_to_show: 24
-        entities:
-          - sensor.wspr_stats_rx_band_40m_spots
-          - sensor.wspr_stats_rx_band_20m_spots
-          - sensor.wspr_stats_rx_band_15m_spots
-```
-
-## Automation Examples
-
-### Notify on DX Spot
-
-```yaml
-alias: WSPR DX Alert
-trigger:
-  - platform: numeric_state
-    entity_id: sensor.wspr_stats_rx_max_distance_km
-    above: 15000
-action:
-  - service: notify.mobile_app
-    data:
-      title: "WSPR DX Alert!"
-      message: >
-        New DX: {{ state_attr('sensor.wspr_latest_spot', 'callsign') }}
-        at {{ states('sensor.wspr_stats_rx_max_distance_km') }} km
+automation:
+  - alias: "WSPR DX Alert"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.wspr_w1abc_max_distance
+        above: 15000
+    action:
+      - service: notify.mobile_app
+        data:
+          title: "WSPR DX Alert!"
+          message: >
+            New DX: {{ state_attr('sensor.wspr_w1abc_farthest_station', 'distance_km') | round(0) }} km
+            to {{ states('sensor.wspr_w1abc_farthest_station') }}
 ```
 
 ### Band Opening Alert
 
 ```yaml
-alias: WSPR Band Opening
-trigger:
-  - platform: numeric_state
-    entity_id: sensor.wspr_stats_rx_band_10m_spots
-    above: 5
-    for:
-      minutes: 10
-action:
-  - service: notify.mobile_app
-    data:
-      title: "10m Band Opening!"
-      message: "{{ states('sensor.wspr_stats_rx_band_10m_spots') }} spots on 10m"
+automation:
+  - alias: "WSPR 10m Band Opening"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.wspr_w1abc_10m_spots
+        above: 5
+        for:
+          minutes: 10
+    action:
+      - service: notify.mobile_app
+        data:
+          title: "10m Band Opening!"
+          message: "{{ states('sensor.wspr_w1abc_10m_spots') }} spots on 10m"
 ```
 
-## Tips
+### Geomagnetic Storm Alert
 
-1. **Sensor naming:** Actual sensor names depend on your `HA_ENTITY_BASE` and `MY_CALLSIGN` configuration
-2. **Check entities:** Use Developer Tools > States to find exact entity IDs
-3. **Customize thresholds:** Adjust gauge ranges based on your typical activity levels
-4. **Graph periods:** Use shorter periods during contests, longer for trend analysis
+```yaml
+automation:
+  - alias: "WSPR Geomagnetic Storm"
+    trigger:
+      - platform: numeric_state
+        entity_id: sensor.wspr_w1abc_kp_index
+        above: 5
+    action:
+      - service: notify.mobile_app
+        data:
+          title: "Geomagnetic Storm!"
+          message: "Kp index is {{ states('sensor.wspr_w1abc_kp_index') }} - expect HF propagation disruption"
+```
+
+---
+
+## Entity Naming
+
+### Pattern
+
+Entity IDs follow this pattern:
+- **Main sensors:** `sensor.wspr_{callsign}_{sensor_name}`
+- **Band sensors:** `sensor.wspr_{callsign}_{band}_spots`
+
+### Examples
+
+| Sensor | Entity ID |
+|--------|-----------|
+| Total Spots | `sensor.wspr_w1abc_total_spots` |
+| Most Active Band | `sensor.wspr_w1abc_most_active_band` |
+| Most Active Mode | `sensor.wspr_w1abc_most_active_mode` |
+| Max Distance | `sensor.wspr_w1abc_max_distance` |
+| Avg SNR | `sensor.wspr_w1abc_average_snr` |
+| Avg Power (Watts) | `sensor.wspr_w1abc_average_tx_power_watts` |
+| Kp Index | `sensor.wspr_w1abc_kp_index` |
+| Sunspot Count | `sensor.wspr_w1abc_sunspot_count` |
+| Global Spots | `sensor.wspr_w1abc_global_spots_15m` |
+| 20m Band Spots | `sensor.wspr_w1abc_20m_spots` |
+| Feed Status | `sensor.wspr_w1abc_feed_status` |
+
+### Checking Your Entities
+
+Use Developer Tools > States and filter by "wspr" to find your exact entity IDs.

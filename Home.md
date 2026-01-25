@@ -1,45 +1,96 @@
-# wspr-ha-bridge Wiki
+# WSPR HA Bridge
 
-Welcome to the wspr-ha-bridge documentation. This bridge connects WSPRnet.org propagation data to Home Assistant via MQTT.
+Welcome to the WSPR HA Bridge wiki!
 
-## What is WSPR?
+## Quick Links
 
-**WSPR** (Weak Signal Propagation Reporter, pronounced "whisper") is a digital radio protocol designed to probe radio propagation paths using low-power transmissions. Unlike other amateur radio modes, WSPR:
+- [Dashboard Examples](Dashboard-Examples) - Lovelace card configurations
+- [Dashboard Generator](Dashboard-Generator) - Auto-generate custom dashboards
+- [WSPR Data Guide](WSPR-Data) - Understanding WSPR spot data
+- [Troubleshooting](Troubleshooting) - Common issues and solutions
 
-- Uses extremely low power (typically 0.5W to 5W)
-- Transmits for exactly 110.6 seconds every 2 minutes
-- Can be decoded at signal-to-noise ratios as low as -28 dB
-- Uses 4-FSK modulation within a ~6 Hz bandwidth
+## Getting Started
 
-WSPR is ideal for understanding propagation conditions, antenna performance, and ionospheric behavior.
+### Installation
 
-## Architecture Overview
+1. **HACS (Recommended)**
+   - Add `https://github.com/pentafive/wspr-ha-bridge` as a custom repository
+   - Install "WSPR HA Bridge"
+   - Restart Home Assistant
+   - Add via Settings > Devices & Services
+
+2. **Docker**
+   ```bash
+   git clone https://github.com/pentafive/wspr-ha-bridge.git
+   cp .env.example .env
+   docker compose up -d
+   ```
+
+### Monitor Modes
+
+| Mode | Direction | Use Case |
+|------|-----------|----------|
+| RX | You transmit | Track who received your WSPR signal |
+| TX | You receive | Track who you decoded |
+| Dual | Both | Monitor both directions |
+
+## Sensors Overview
+
+### v1.0.0 Features (95+ sensors)
+
+**Activity Sensors:**
+- Total Spots, Unique Stations, Spots/hour, Spots (1h)
+- Most Active Band, Most Active Mode
+- Min/Avg/Max Distance, Min/Avg/Max SNR
+- Farthest Station, DX Ratio, Propagation Score
+- Average TX Power (dBm and Watts)
+
+**Global Network Sensors:**
+- Global Spots (15 min), Global Max/Avg Distance
+- Unique Transmitters, Unique Receivers
+- Network-wide Most Active Band/Mode
+
+**Space Weather Sensors:**
+- Kp Index (geomagnetic activity, 0-9 scale)
+- Ap Index (daily geomagnetic activity)
+- Sunspot Count (International Sunspot Number)
+
+**Per-Band Sensors (11 bands × 5 metrics):**
+- 160m, 80m, 60m, 40m, 30m, 20m, 17m, 15m, 12m, 10m, 6m
+- Each band: Spots, Avg SNR, Max Distance, Unique Stations, Avg Power
+
+**Health Sensors:**
+- Feed Status (healthy/low_activity/stale)
+- Feed Latency, Total Fetches, Fetch Errors
+
+## Architecture
 
 ```
-                    ┌──────────────────┐
-                    │   WSPR.live      │
-                    │ (ClickHouse DB)  │
-                    │  2.7B+ spots     │
-                    └────────┬─────────┘
-                             │ HTTP Poll (150s)
-                             ▼
-                    ┌──────────────────┐
-                    │ wspr-ha-bridge   │
-                    │  • Polling       │
-                    │  • Deduplication │
-                    │  • Enrichment    │
-                    └────────┬─────────┘
-                             │ MQTT
-                             ▼
-                    ┌──────────────────┐
-                    │  Home Assistant  │
-                    │  • Sensors       │
-                    │  • Dashboards    │
-                    │  • Automations   │
-                    └──────────────────┘
+              ┌──────────────────┐
+              │   WSPR.live      │
+              │ (ClickHouse DB)  │
+              │  2.7B+ spots     │
+              └────────┬─────────┘
+                       │ HTTP Poll (150s)
+                       ▼
+              ┌──────────────────┐
+              │ wspr-ha-bridge   │
+              │  • Polling       │
+              │  • Deduplication │
+              │  • Enrichment    │
+              │  • Statistics    │
+              └────────┬─────────┘
+                       │
+                       ▼
+              ┌──────────────────┐
+              │  Home Assistant  │
+              │  • 95+ Sensors   │
+              │  • Dashboards    │
+              │  • Automations   │
+              └──────────────────┘
 ```
 
-### Key Difference from pskr-ha-bridge
+## Key Differences from pskr-ha-bridge
 
 | Aspect | pskr-ha-bridge | wspr-ha-bridge |
 |--------|----------------|----------------|
@@ -47,37 +98,24 @@ WSPR is ideal for understanding propagation conditions, antenna performance, and
 | Model | Push (MQTT subscription) | Pull (HTTP polling) |
 | Latency | Sub-second | 2-3 minutes |
 | Update Cycle | Event-driven | Timer-driven (150s) |
-| Deduplication | Not needed | Required |
-| Modes | FT8, FT4, CW, etc. | WSPR only |
-| Extra Data | — | Power (dBm), drift |
+| Modes | FT8, FT4, CW, etc. | WSPR, FST4W |
+| Extra Data | — | Power (dBm/W), drift |
+| Space Weather | — | Kp, Ap, Sunspots |
 
-## Quick Links
+## Configuration Options
 
-- **[WSPR Data Guide](WSPR-Data.md)** - Understanding WSPR spot data fields
-- **[Dashboard Examples](Dashboard-Examples.md)** - Home Assistant dashboard YAML
-- **[Troubleshooting](Troubleshooting.md)** - Common issues and solutions
+### Filtering
+- **Distance:** Min/max distance in km
+- **Bands:** Select specific bands to monitor
+- **Callsigns:** Allow/block specific callsigns
+- **Countries:** Allow/block specific DXCC entities
 
-## External Resources
+### Feature Toggles
+- **Global Stats:** Enable/disable network-wide statistics
+- **Space Weather:** Enable/disable Kp/Ap/Sunspot sensors
 
-### Data Sources
-- **[wspr.live](https://wspr.live)** - Primary data source, Grafana visualizations
-- **[wsprnet.org](https://wsprnet.org)** - Official WSPR network, spot uploads
-- **[pskreporter.info](https://pskreporter.info)** - Multi-mode reporting (compare with WSPR)
+## Support
 
-### Analysis Tools
-- **[WSPR Watch](https://apps.apple.com/us/app/wspr-watch/id532487317)** - iOS app with Head2Head comparison
-- **[wspr.rocks](https://wspr.rocks)** - Enhanced web visualization
-- **[DXplorer](https://dxplorer.net)** - Propagation analysis
-
-### Software
-- **[WSPRdaemon](https://www.wsprdaemon.org)** - Multi-channel WSPR decoder
-- **[WSJT-X](https://wsjt.sourceforge.io/)** - Original WSPR software by K1JT
-
-## Getting Started
-
-1. Clone the repository
-2. Copy `.env.example` to `.env`
-3. Configure your callsign and MQTT broker
-4. Run with Docker or Python directly
-
-See the main [README](../../README.md) for detailed setup instructions.
+- [GitHub Issues](https://github.com/pentafive/wspr-ha-bridge/issues)
+- [WSPR.live](https://wspr.live/)
+- [WSPRnet.org](https://wsprnet.org/)
